@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard - Household Health Information</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-dashboard admin" data-title="Dashboard" data-subtitle="Household Health Information System">
+
+  <section class="banner">
+    <div>
+      <span class="banner-kicker">BARANGAY ADMINISTRATION</span>
+      <h2>Community Overview</h2>
+      <p>Real-time summary based on registered household and resident records.</p>
+    </div>
+    <div class="banner-date" id="todayDate"></div>
+  </section>
+
+  <div class="section-head">
+    <div>
+      <h3>Population and Household Summary</h3>
+      <p>Updated automatically when household records change.</p>
+    </div>
+    <a href="survey.html" class="btn-primary">+ Register Household</a>
+  </div>
+
+  <div class="cards-4">
+    <div class="metric-card">
+      <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></span>
+      <div class="metric-label">Registered Households</div>
+      <div class="metric-value" id="kHouseholds">0</div>
+      <div class="metric-sub" id="kHouseholdsSub">0 households on record</div>
+    </div>
+    <div class="metric-card">
+      <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1"/></svg></span>
+      <div class="metric-label">Registered Residents</div>
+      <div class="metric-value" id="kResidents">0</div>
+      <div class="metric-sub" id="kResidentsSub">0 listed residents</div>
+    </div>
+    <div class="metric-card">
+      <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z"/></svg></span>
+      <div class="metric-label">Pregnant Households</div>
+      <div class="metric-value" id="kPregnant">0</div>
+      <div class="metric-sub">Based on maternal records</div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head"><h4>Resident Age Profile</h4><span>Recorded ages</span></div>
+      <div id="ageBars"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h4>Housing and Utilities</h4><span>Household coverage</span></div>
+      <div id="utilBars"></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head"><h4>Barangay Status</h4><span>Based on all surveys</span></div>
+      <span class="status-pill status-none" id="statusPill">NO DATA</span>
+      <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+      <div class="score-text" id="scoreText">Status appears after the first survey.</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h4>Top Concerns</h4><a href="concerns.html" class="link-small">View all concerns</a></div>
+      <div id="topConcerns"></div>
+    </div>
+  </div>
+
+  <div class="section-head">
+    <div><h3>Charts</h3><p>Visual summary of the surveyed households.</p></div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="panel chart-wide">
+      <div class="panel-head"><h4>Concerns by Purok</h4><span>Households by status</span></div>
+      <div id="purokChart"></div>
+      <div class="chart-legend">
+        <span><i class="dot" style="background:var(--good)"></i>Good</span>
+        <span><i class="dot" style="background:var(--mod)"></i>Moderate</span>
+        <span><i class="dot" style="background:var(--bad)"></i>Bad</span>
+        <span><i class="dot" style="background:var(--none)"></i>Not scored</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h4>Surveys Over Time</h4><span>Last 6 months</span></div>
+      <div id="timeChart"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h4>Residents by Age Group</h4><span>Recorded ages</span></div>
+      <div id="ageChart"></div>
+    </div>
+  </div>
+
+  <script>
+    function setText(id, text) { document.getElementById(id).textContent = text; }
+
+    function barRow(label, value, max, fraction) {
+      const pct = max ? Math.round((value / max) * 100) : 0;
+      return `<div class="bar-row"><div class="bar-head"><span>${label}</span><strong>${fraction ? value + " / " + max : value}</strong></div><div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div></div>`;
+    }
+
+    // Utility rows count only households that answered the question
+    function utilRow(label, hits, answered, total) {
+      const pct = answered ? Math.round((hits / answered) * 100) : 0;
+      const note = answered < total ? ` <small class="muted">(${total - answered} not answered)</small>` : "";
+      return `<div class="bar-row"><div class="bar-head"><span>${label}${note}</span><strong>${hits} / ${answered}</strong></div><div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div></div>`;
+    }
+
+    function vbars(items) {
+      const max = Math.max(1, ...items.map(i => i.value));
+      return `<div class="vbars">${items.map(i => `
+        <div class="vcol"><div class="vval">${i.value}</div>
+        <div class="vfill" style="height:${Math.round((i.value / max) * 150)}px"></div>
+        <div class="vlabel">${escapeHtml(i.label)}</div></div>`).join("")}</div>`;
+    }
+
+    function renderCharts(recs, residents) {
+      const empty = '<p class="muted">No data yet. Register a household to begin.</p>';
+
+      // Concerns by Purok
+      const groups = {};
+      recs.forEach(r => {
+        const name = purokOf(r), key = name.toLowerCase();
+        const g = groups[key] || (groups[key] = { name, Good: 0, Moderate: 0, Bad: 0, Neutral: 0, concerns: 0, total: 0 });
+        const ev = evaluateHousehold(r);
+        g[ev.status]++; g.total++;
+        g.concerns += ev.items.filter(i => i.status === "Bad" || i.status === "Moderate").length;
+      });
+      const rows = Object.values(groups).sort((a, b) => b.Bad - a.Bad || b.concerns - a.concerns);
+      document.getElementById("purokChart").innerHTML = rows.length ? rows.map(g => {
+        const seg = (n, cls) => n ? `<span class="seg seg-${cls}" style="width:${(n / g.total) * 100}%" title="${n}">${n / g.total >= .12 ? n : ""}</span>` : "";
+        return `<div class="stack-row">
+          <div class="stack-head"><strong>${escapeHtml(g.name)}</strong><small class="muted">${g.total} household${g.total === 1 ? "" : "s"}, ${g.concerns} concern${g.concerns === 1 ? "" : "s"}</small></div>
+          <div class="stack">${seg(g.Good, "good")}${seg(g.Moderate, "moderate")}${seg(g.Bad, "bad")}${seg(g.Neutral, "neutral")}</div></div>`;
+      }).join("") : empty;
+
+      // Surveys over time (last 6 months)
+      const now = new Date(), months = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push({ key: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"),
+          label: d.toLocaleDateString("en-US", { month: "short" }) + " " + String(d.getFullYear()).slice(2), value: 0 });
+      }
+      recs.forEach(r => {
+        const d = new Date(r.submittedAt);
+        if (isNaN(d)) return;
+        const m = months.find(x => x.key === d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+        if (m) m.value++;
+      });
+      document.getElementById("timeChart").innerHTML = recs.length ? vbars(months) : empty;
+
+      // Age groups
+      const bands = [["0-4", 0, 4], ["5-12", 5, 12], ["13-17", 13, 17], ["18-29", 18, 29], ["30-44", 30, 44], ["45-59", 45, 59], ["60+", 60, 200]]
+        .map(b => ({ label: b[0], value: residents.filter(p => p.age !== null && p.age >= b[1] && p.age <= b[2]).length }));
+      document.getElementById("ageChart").innerHTML = residents.length ? vbars(bands) : empty;
+    }
+
+    function renderDashboard() {
+      const recs = getRecords();
+      const total = recs.length;
+      const plural = (n, one, many) => n === 1 ? one : many;
+      const residents = allResidents(recs);
+
+      setText("todayDate", new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+
+      setText("kHouseholds", total);
+      setText("kHouseholdsSub", `${total} ${plural(total, "household", "households")} on record`);
+      setText("kResidents", residents.length);
+      setText("kResidentsSub", `${residents.length} listed ${plural(residents.length, "resident", "residents")}`);
+      setText("kPregnant", recs.filter(r => r.pregnant === "Yes").length);
+
+      const count = g => residents.filter(p => ageGroupOf(p.age) === g).length;
+      document.getElementById("ageBars").innerHTML =
+        barRow("Children (0-17)", count("children"), residents.length, false) +
+        barRow("Adults (18-59)", count("adults"), residents.length, false) +
+        barRow("Seniors (60+)", count("seniors"), residents.length, false) +
+        barRow("Age not recorded", count("unknown"), residents.length, false);
+
+      const answered = fn => recs.filter(fn).length;
+      document.getElementById("utilBars").innerHTML =
+        utilRow("Electricity", answered(r => r.meralco === "Yes"), answered(r => r.meralco === "Yes" || r.meralco === "No"), total) +
+        utilRow("Telephone", answered(r => r.telephone === "Yes"), answered(r => r.telephone === "Yes" || r.telephone === "No"), total) +
+        utilRow("Piped water", answered(hasPipedWater), answered(r => (r.waterSupply || []).length > 0), total) +
+        utilRow("With toilet facility", answered(hasProperToilet), answered(r => (r.toiletType || []).length > 0), total);
+
+      // Barangay status (only households with at least one scored answer)
+      const pill = document.getElementById("statusPill");
+      const fill = document.getElementById("meterFill");
+      const rated = recs.map(evaluateHousehold).filter(e => e.rated);
+      if (rated.length) {
+        const avg = Math.round(rated.reduce((s, e) => s + e.score, 0) / rated.length);
+        const status = statusFromScore(avg);
+        const n = s => rated.filter(e => e.status === s).length;
+        const colors = { Good: "#2e8b57", Moderate: "#d68910", Bad: "#c0392b" };
+        pill.textContent = status.toUpperCase();
+        pill.className = "status-pill status-" + status.toLowerCase();
+        fill.style.background = colors[status];
+        fill.style.width = avg + "%";
+        setText("scoreText", `Average score: ${avg} / 100 | Households: ${n("Good")} Good, ${n("Moderate")} Moderate, ${n("Bad")} Bad`);
+      }
+
+      const top = concernSummary(recs).filter(c => c.count > 0).slice(0, 4);
+      document.getElementById("topConcerns").innerHTML = top.length
+        ? top.map(c => barRow(escapeHtml(c.label), c.count, total, true)).join("")
+        : `<p class="muted">${total ? "No concerns found in the surveyed households." : "No surveys yet. Register a household to begin."}</p>`;
+
+      renderCharts(recs, residents);
+    }
+
+    renderDashboard();
+  </script>
+</body>
+</html>

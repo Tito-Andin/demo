@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Household Record</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-record admin" data-print="record" data-title="Household Record" data-subtitle="Print the full record or the ID card">
+
+  <div id="root"></div>
+
+  <script>
+    function printMode(mode) {
+      document.body.setAttribute("data-print", mode);
+      window.print();
+    }
+
+    function list(v) { return Array.isArray(v) ? v.join(", ") : v; }
+    function kv(label, value) {
+      const v = list(value);
+      return `<div class="kv-row"><span>${escapeHtml(label)}</span><strong>${v === "" || v == null ? "—" : escapeHtml(v)}</strong></div>`;
+    }
+
+    function drawQr(elementId, text, size) {
+      const box = document.getElementById(elementId);
+      if (!box) return;
+      if (typeof QRCode === "undefined") { box.textContent = "QR unavailable offline"; return; }
+      new QRCode(box, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+    }
+
+    (function () {
+      const id = new URLSearchParams(location.search).get("id");
+      const rec = getRecords().find(r => r.surveyId === id);
+      const root = document.getElementById("root");
+
+      if (!rec) {
+        root.innerHTML = `<div class="empty-box">That record could not be found. It may have been deleted.<br><a href="search.html">Back to Search Records</a></div>`;
+        return;
+      }
+
+      const ev = evaluateHousehold(rec);
+      const url = new URL("record.html?id=" + encodeURIComponent(rec.surveyId), location.href).href;
+      const where = [rec.purok, rec.address].filter(Boolean).join(", ");
+
+      const membersRows = rec.members.map(m => `
+        <tr><td>${escapeHtml(m.fullName)}${rec.pregnant === "Yes" && rec.pregnantMember && rec.pregnantMember.toLowerCase() === String(m.fullName).toLowerCase() ? " (pregnant)" : ""}</td>
+        <td>${escapeHtml(m.relationship)}</td><td>${escapeHtml(m.dob || "—")}</td><td>${escapeHtml(m.age)}</td>
+        <td>${escapeHtml(m.occupation || "—")}</td><td>${escapeHtml(m.monthlyIncome || "—")}</td></tr>`).join("");
+
+      root.innerHTML = `
+        <div class="record-actions no-print">
+          <button type="button" class="btn-primary" onclick="printMode('record')">Print Full Record</button>
+          <button type="button" class="btn-primary" onclick="printMode('card')">Print ID Card</button>
+          <a class="btn-ghost" href="survey.html?edit=${encodeURIComponent(rec.surveyId)}">Edit</a>
+          <a class="btn-ghost" href="search.html">Back to Search</a>
+        </div>
+        <p class="qr-note">The QR code opens this record at the address of this page (${escapeHtml(url)}). It works for anyone only once the site is hosted online and they can sign in. On a local copy it opens only on this computer.</p>
+
+        <div class="idcard-wrap">
+          <div class="idcard">
+            <div class="idcard-info">
+              <div class="idcard-top">HOUSEHOLD ID CARD</div>
+              <div class="idcard-id">${escapeHtml(rec.surveyId)}</div>
+              <div><span>Head:</span> ${escapeHtml(mainName(rec))}</div>
+              <div><span>Household #:</span> ${escapeHtml(rec.householdNumber)}</div>
+              <div><span>Purok / Address:</span> ${escapeHtml(where || "—")}</div>
+              <div><span>Registered:</span> ${escapeHtml(new Date(rec.submittedAt).toLocaleDateString())}</div>
+            </div>
+            <div class="idcard-qr"><div id="qrCard"></div><span>Scan to open record</span></div>
+          </div>
+        </div>
+
+        <div class="record-sheet">
+          <div class="sheet-head">
+            <div>
+              <h2>Household Health Record</h2>
+              <p>ID: <strong>${escapeHtml(rec.surveyId)}</strong></p>
+              <p>Registered: ${escapeHtml(new Date(rec.submittedAt).toLocaleString())}${rec.updatedAt ? " | Last edited: " + escapeHtml(new Date(rec.updatedAt).toLocaleString()) : ""}</p>
+              <p>Overall status: ${statusBadge(ev.status)} ${ev.rated ? ev.score + " / 100" : ""}</p>
+            </div>
+            <div class="sheet-qr" id="qrSheet"></div>
+          </div>
+
+          <h3>Household</h3>
+          <div class="kv">${kv("Household #", rec.householdNumber)}${kv("Purok / Zone", rec.purok)}${kv("Street / House No.", rec.address)}</div>
+
+          <h3>Family Members</h3>
+          <div class="table-wrap"><table class="concern-table"><thead><tr><th>Name</th><th>Relationship</th><th>Birth date</th><th>Age</th><th>Occupation</th><th>Income</th></tr></thead><tbody>${membersRows}</tbody></table></div>
+
+          <h3>Status Review</h3>
+          ${ev.items.length ? ev.items.map(i => `<div class="kv-row"><span>${escapeHtml(i.label)}</span><strong>${statusBadge(i.status)} ${escapeHtml(i.answer)}</strong></div>`).join("") : "<p class='muted'>No scored answers.</p>"}
+
+          <h3>Family Health History</h3>
+          <div class="kv">${kv("Hospitalized in past year", rec.hospitalized)}${kv("Reason", rec.hospitalizedReason)}${kv("Died in past year", rec.died)}${kv("Reason", rec.deathReason)}</div>
+
+          <h3>Housing and Sanitation</h3>
+          <div class="kv">${kv("House ownership", rec.houseOwnership)}${kv("Drainage", rec.drainage)}${kv("Fence", rec.fence)}${kv("Dwelling unit", rec.dwellingUnit)}${kv("MERALCO supply", rec.meralco)}${kv("Telephone", rec.telephone)}</div>
+
+          <h3>Water, Toilet and Food</h3>
+          <div class="kv">${kv("Water supply", rec.waterSupply)}${kv("Other water source", rec.waterSupplyOther)}${kv("Toilet type", rec.toiletType)}${kv("Food product", rec.foodProduct)}</div>
+
+          <h3>Maternal and Infant</h3>
+          <div class="kv">${kv("Pregnant", rec.pregnant)}${kv("Pregnant member", rec.pregnantMember)}${kv("Immunization", rec.immunization)}${kv("LMP", rec.lmp)}${kv("EDD", rec.edd)}${kv("Feeding method", rec.feedingMethod)}</div>
+        </div>`;
+
+      drawQr("qrCard", url, 86);
+      drawQr("qrSheet", url, 90);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Concerns - Household Health Information</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-concerns admin" data-title="Concerns" data-subtitle="Conditions found in the surveyed households">
+
+  <div class="print-only print-header">
+    <h2>Barangay Household Health Concerns Report</h2>
+    <p>Generated on <span id="printDate"></span></p>
+    <p id="printFilters"></p>
+  </div>
+
+  <div class="legend">
+    <span><span class="badge st-bad">Bad</span> Unhealthy, unsafe, or potentially harmful condition</span>
+    <span><span class="badge st-moderate">Moderate</span> Acceptable but has limitations or possible health concerns</span>
+    <span><span class="badge st-good">Good</span> Healthier, safer, or more favorable condition</span>
+  </div>
+
+  <div class="cards-4 concern-cards">
+    <div class="metric-card"><div class="metric-label">Households Surveyed</div><div class="metric-value" id="cTotal">0</div></div>
+    <div class="metric-card"><div class="metric-label">Bad Conditions Found</div><div class="metric-value" id="cBad">0</div></div>
+    <div class="metric-card"><div class="metric-label">Moderate Conditions Found</div><div class="metric-value" id="cModerate">0</div></div>
+    <div class="metric-card"><div class="metric-label">Most Common Concern</div><div class="metric-text" id="cTop">None</div></div>
+  </div>
+
+  <div class="toolbar no-print">
+    <input type="text" id="fSearch" class="tool-input" placeholder="Search name, ID, or household #">
+    <select id="fPurok" class="tool-input"></select>
+    <select id="fConcern" class="tool-input"></select>
+    <select id="fStatus" class="tool-input">
+      <option value="">Bad and Moderate</option>
+      <option value="Bad">Bad only</option>
+      <option value="Moderate">Moderate only</option>
+    </select>
+    <button type="button" class="btn-primary" onclick="window.print()">Print Report</button>
+  </div>
+
+  <p class="result-count" id="shownCount"></p>
+
+  <div class="panel table-panel">
+    <div class="panel-head"><h4>Household Concerns</h4><span>Lowest score first</span></div>
+    <div class="table-wrap">
+      <table class="concern-table">
+        <thead><tr><th>Survey ID</th><th>Household #</th><th>Purok</th><th>Name</th><th>Concerns</th><th>Overall</th></tr></thead>
+        <tbody id="concernRows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel table-panel">
+    <div class="panel-head"><h4>Concern Breakdown</h4><span>All surveyed households</span></div>
+    <div class="table-wrap">
+      <table class="concern-table">
+        <thead><tr><th>Question</th><th>Good</th><th>Moderate</th><th>Bad</th><th>Not scored</th><th>Households with concern</th></tr></thead>
+        <tbody id="breakdownRows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const records = getRecords();
+    const summary = concernSummary(records);
+
+    document.getElementById("cTotal").textContent = records.length;
+    document.getElementById("cBad").textContent = summary.reduce((s, r) => s + r.Bad, 0);
+    document.getElementById("cModerate").textContent = summary.reduce((s, r) => s + r.Moderate, 0);
+    document.getElementById("cTop").textContent = summary[0] && summary[0].count > 0 ? summary[0].label : "None";
+
+    document.getElementById("fPurok").innerHTML = `<option value="">All puroks</option>` +
+      distinctPuroks(records).map(p => `<option value="${escapeHtml(p.toLowerCase())}">${escapeHtml(p)}</option>`).join("");
+    document.getElementById("fConcern").innerHTML = `<option value="">All questions</option>` +
+      QUESTIONS.map(q => `<option value="${q.id}">${escapeHtml(q.label)}</option>`).join("");
+
+    document.getElementById("breakdownRows").innerHTML = summary.map(c => `
+      <tr><td>${escapeHtml(c.label)}</td><td>${c.Good}</td><td>${c.Moderate}</td><td>${c.Bad}</td><td>${c.unscored}</td>
+      <td>${c.count} of ${records.length} (${c.pct}%)</td></tr>`).join("");
+
+    function renderRows() {
+      const q = document.getElementById("fSearch").value.trim().toLowerCase();
+      const purok = document.getElementById("fPurok").value;
+      const questionId = document.getElementById("fConcern").value;
+      const status = document.getElementById("fStatus").value;
+
+      const rows = records
+        .filter(r => !purok || purokOf(r).toLowerCase() === purok)
+        .map(r => {
+          const ev = evaluateHousehold(r);
+          const concerns = ev.items
+            .filter(i => i.status === "Bad" || i.status === "Moderate")
+            .filter(i => (!questionId || i.id === questionId) && (!status || i.status === status))
+            .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
+          return { rec: r, ev, concerns };
+        })
+        .filter(x => x.concerns.length > 0)
+        .filter(x => !q ||
+          (x.rec.members || []).some(m => String(m.fullName).toLowerCase().includes(q)) ||
+          String(x.rec.surveyId).toLowerCase().includes(q) ||
+          String(x.rec.householdNumber).toLowerCase().includes(q))
+        .sort((a, b) => a.ev.score - b.ev.score);
+
+      document.getElementById("shownCount").textContent = `Showing ${rows.length} household${rows.length === 1 ? "" : "s"} with concerns`;
+
+      document.getElementById("concernRows").innerHTML = rows.length ? rows.map(x => `
+        <tr>
+          <td class="nowrap"><strong>${escapeHtml(x.rec.surveyId)}</strong></td>
+          <td>${escapeHtml(x.rec.householdNumber || "N/A")}</td>
+          <td>${escapeHtml(purokOf(x.rec))}</td>
+          <td>${escapeHtml(mainName(x.rec))}</td>
+          <td>${x.concerns.map(c => `<div class="concern-item">${statusBadge(c.status)} ${escapeHtml(c.label)}: <strong>${escapeHtml(c.answer)}</strong></div>`).join("")}</td>
+          <td class="nowrap">${statusBadge(x.ev.status)} <small>${x.ev.score} / 100</small></td>
+        </tr>`).join("")
+        : `<tr><td colspan="6" class="empty-cell">${records.length === 0 ? "No surveys yet. Register a household to begin." : "No concerns match your filters."}</td></tr>`;
+
+      const parts = [];
+      if (purok) parts.push("Purok: " + document.getElementById("fPurok").selectedOptions[0].textContent);
+      if (questionId) parts.push("Question: " + QUESTIONS.find(i => i.id === questionId).label);
+      if (status) parts.push("Status: " + status + " only");
+      if (q) parts.push('Search: "' + document.getElementById("fSearch").value.trim() + '"');
+      document.getElementById("printFilters").textContent = parts.length ? "Filters: " + parts.join(" | ") : "Filters: none (all households)";
+    }
+
+    document.getElementById("printDate").textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    ["fSearch", "fPurok", "fConcern", "fStatus"].forEach(id => document.getElementById(id).addEventListener("input", renderRows));
+    renderRows();
+  </script>
+</body>
+</html>

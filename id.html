@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Survey Complete - Your ID</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-id admin" data-title="Survey Complete" data-subtitle="Your household has been registered">
+
+  <section class="id-page">
+
+    <div class="id-card" id="idCard">
+      <div class="id-check">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#8C644B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12.5 9.5 18 20 6"/></svg>
+      </div>
+
+      <h1>Congratulations!</h1>
+      <p class="id-sub">You have successfully completed the Household Health Survey. Thank you for your time and honest answers.</p>
+
+      <div class="id-label">YOUR SURVEY ID NUMBER</div>
+      <div class="id-number" id="idNumber">----</div>
+
+      <div class="id-note">Please keep this ID number safe. You may be asked for it when following up on your household's health records or services.</div>
+
+      <div class="id-details" id="idDetails"></div>
+
+      <div class="id-buttons">
+        <button type="button" class="id-btn primary" id="copyBtn">Copy ID</button>
+        <a href="#" class="id-btn secondary" id="viewBtn">View / Print Record</a>
+        <a href="index.html" class="id-btn secondary">Back to Dashboard</a>
+      </div>
+    </div>
+
+    <div class="id-card hidden" id="noIdCard">
+      <h1>No Survey Found</h1>
+      <p class="id-sub">We couldn't find a completed survey on this device. Please register a household first to get an ID number.</p>
+      <div class="id-buttons">
+        <a href="survey.html" class="id-btn primary">Register Household</a>
+        <a href="index.html" class="id-btn secondary">Back to Dashboard</a>
+      </div>
+    </div>
+
+  </section>
+
+  <script>
+    (function () {
+      const record = getRecords().find(r => r.surveyId === localStorage.getItem("lastSurveyId"));
+
+      if (!record) {
+        document.getElementById("idCard").classList.add("hidden");
+        document.getElementById("noIdCard").classList.remove("hidden");
+        return;
+      }
+
+      document.getElementById("idNumber").textContent = record.surveyId;
+      document.getElementById("viewBtn").href = "record.html?id=" + encodeURIComponent(record.surveyId);
+      document.getElementById("idDetails").textContent =
+        "Household #: " + (record.householdNumber || "N/A") +
+        (record.purok ? "  |  " + record.purok : "") +
+        "  |  Submitted: " + new Date(record.submittedAt).toLocaleString();
+
+      document.getElementById("copyBtn").addEventListener("click", function () {
+        const btn = this;
+        const done = () => { btn.textContent = "Copied!"; setTimeout(() => (btn.textContent = "Copy ID"), 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(record.surveyId).then(done).catch(() => {});
+        } else {
+          const temp = document.createElement("input");
+          temp.value = record.surveyId;
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand("copy");
+          temp.remove();
+          done();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

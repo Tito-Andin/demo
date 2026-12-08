@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Residents - Household Health Information</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-residents admin" data-title="Residents" data-subtitle="Every individual recorded in the surveys">
+
+  <div class="print-only print-header">
+    <h2>Barangay Residents List</h2>
+    <p>Generated on <span id="printDate"></span></p>
+    <p id="printFilters"></p>
+  </div>
+
+  <div class="cards-4">
+    <div class="metric-card"><div class="metric-label">Total Residents</div><div class="metric-value" id="sTotal">0</div></div>
+    <div class="metric-card"><div class="metric-label">Children (0-17)</div><div class="metric-value" id="sChildren">0</div></div>
+    <div class="metric-card"><div class="metric-label">Seniors (60+)</div><div class="metric-value" id="sSeniors">0</div></div>
+    <div class="metric-card"><div class="metric-label">Pregnant</div><div class="metric-value" id="sPregnant">0</div></div>
+  </div>
+
+  <div class="notice info hidden" id="pregNote"></div>
+
+  <div class="toolbar no-print">
+    <input type="text" id="fSearch" class="tool-input" placeholder="Search name, household #, or ID">
+    <select id="fGroup" class="tool-input">
+      <option value="">All residents</option>
+      <option value="children">Children (0-17)</option>
+      <option value="adults">Adults (18-59)</option>
+      <option value="seniors">Seniors (60+)</option>
+      <option value="pregnant">Pregnant members</option>
+    </select>
+    <select id="fPurok" class="tool-input"></select>
+    <button type="button" class="btn-primary" onclick="window.print()">Print List</button>
+  </div>
+
+  <p class="result-count" id="shownCount"></p>
+
+  <div class="panel table-panel">
+    <div class="panel-head"><h4>Resident List</h4><span>Sorted by name</span></div>
+    <div class="table-wrap">
+      <table class="concern-table">
+        <thead><tr><th>Name</th><th>Relationship</th><th>Age</th><th>Birth Date</th><th>Occupation</th><th>Household #</th><th>Purok</th><th>Survey ID</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const records = getRecords();
+    const residents = allResidents(records).sort((a, b) => a.name.localeCompare(b.name));
+
+    document.getElementById("sTotal").textContent = residents.length;
+    document.getElementById("sChildren").textContent = residents.filter(p => ageGroupOf(p.age) === "children").length;
+    document.getElementById("sSeniors").textContent = residents.filter(p => ageGroupOf(p.age) === "seniors").length;
+    document.getElementById("sPregnant").textContent = residents.filter(p => p.pregnant).length;
+
+    const unnamed = records.filter(r => r.pregnant === "Yes" && !r.pregnantMember).length;
+    if (unnamed) {
+      const note = document.getElementById("pregNote");
+      note.textContent = `${unnamed} household${unnamed === 1 ? " is" : "s are"} marked as pregnant but no pregnant member was chosen. Edit ${unnamed === 1 ? "that record" : "those records"} and pick the member so the Pregnant filter is accurate.`;
+      note.classList.remove("hidden");
+    }
+
+    document.getElementById("fPurok").innerHTML = `<option value="">All puroks</option>` +
+      distinctPuroks(records).map(p => `<option value="${escapeHtml(p.toLowerCase())}">${escapeHtml(p)}</option>`).join("");
+
+    function render() {
+      const q = document.getElementById("fSearch").value.trim().toLowerCase();
+      const group = document.getElementById("fGroup").value;
+      const purok = document.getElementById("fPurok").value;
+
+      const list = residents.filter(p =>
+        (!group || (group === "pregnant" ? p.pregnant : ageGroupOf(p.age) === group)) &&
+        (!purok || (p.purok.trim() || "Not specified").toLowerCase() === purok) &&
+        (!q || [p.name, p.householdNumber, p.surveyId].some(v => String(v).toLowerCase().includes(q))));
+
+      document.getElementById("shownCount").textContent = `Showing ${list.length} resident${list.length === 1 ? "" : "s"}`;
+
+      document.getElementById("rows").innerHTML = list.length ? list.map(p => `
+        <tr>
+          <td><strong>${escapeHtml(p.name)}</strong>${p.pregnant ? ' <span class="badge st-moderate">Pregnant</span>' : ""}</td>
+          <td>${escapeHtml(p.relationship)}</td>
+          <td>${p.age === null ? "—" : p.age}</td>
+          <td class="nowrap">${escapeHtml(p.dob || "—")}</td>
+          <td>${escapeHtml(p.occupation || "—")}</td>
+          <td>${escapeHtml(p.householdNumber)}</td>
+          <td>${escapeHtml(p.purok || "Not specified")}</td>
+          <td class="nowrap">${escapeHtml(p.surveyId)}</td>
+        </tr>`).join("")
+        : `<tr><td colspan="8" class="empty-cell">${residents.length ? "No residents match your filters." : "No residents yet. Register a household to begin."}</td></tr>`;
+
+      const parts = [];
+      if (group) parts.push("Group: " + document.getElementById("fGroup").selectedOptions[0].textContent);
+      if (purok) parts.push("Purok: " + document.getElementById("fPurok").selectedOptions[0].textContent);
+      if (q) parts.push('Search: "' + document.getElementById("fSearch").value.trim() + '"');
+      document.getElementById("printFilters").textContent = parts.length ? "Filters: " + parts.join(" | ") : "Filters: none (all residents)";
+    }
+
+    document.getElementById("printDate").textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    ["fSearch", "fGroup", "fPurok"].forEach(id => document.getElementById(id).addEventListener("input", render));
+    render();
+  </script>
+</body>
+</html>

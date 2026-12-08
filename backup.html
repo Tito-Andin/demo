@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backup and Restore</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-backup admin" data-title="Backup &amp; Restore" data-subtitle="Keep your records safe">
+
+  <div class="notice hidden" id="msg"></div>
+
+  <div class="backup-grid">
+
+    <div class="panel">
+      <div class="panel-head"><h4>Data Status</h4></div>
+      <ul class="stat-list">
+        <li><span>Households saved on this device</span><strong id="sCount">0</strong></li>
+        <li><span>Last backup</span><strong id="sLast">Never</strong></li>
+        <li><span>Protected from automatic cleanup</span><strong id="sPersist">Checking...</strong></li>
+      </ul>
+      <p class="muted">Records are stored inside this browser only. Clearing browser data, or using another browser or computer, will not show them. Download a backup regularly and keep a copy on a flash drive or cloud drive.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h4>Download</h4></div>
+      <p><strong>Backup file (.json)</strong> contains everything and can be restored here. Use this one for safekeeping.</p>
+      <div class="btn-row"><button type="button" class="btn-primary" id="dlJson">Download Backup</button></div>
+      <p style="margin-top:16px"><strong>Spreadsheet files (.csv)</strong> open in Excel for reports. They cannot be restored.</p>
+      <div class="btn-row">
+        <button type="button" class="btn-ghost" id="dlHouseholds">Households (CSV)</button>
+        <button type="button" class="btn-ghost" id="dlResidents">Residents (CSV)</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h4>Restore</h4></div>
+      <p>Choose a backup file you downloaded earlier.</p>
+      <input type="file" id="restoreFile" class="file-input" accept=".json,application/json">
+      <div class="preview-box hidden" id="preview"></div>
+
+      <div id="restoreOptions" class="hidden">
+        <label class="choice"><input type="radio" name="mode" value="merge" checked><span><strong>Merge</strong> (recommended): add records that are missing and keep the newer copy of any that exist in both.</span></label>
+        <label class="choice"><input type="radio" name="mode" value="replace"><span><strong>Replace everything</strong>: remove current records and use only the file.</span></label>
+        <div class="btn-row"><button type="button" class="btn-primary" id="applyRestore">Restore</button></div>
+      </div>
+
+      <div class="notice info hidden" id="undoBox" style="margin-top:14px">
+        Your records before the last restore were saved.
+        <div class="btn-row"><button type="button" class="btn-ghost" id="undoRestore">Undo last restore</button></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const BEFORE_KEY = "surveyRecordsBeforeRestore";
+    let pending = null;
+
+    function showMsg(text, type) {
+      const box = document.getElementById("msg");
+      box.textContent = text;
+      box.className = "notice " + (type || "ok");
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function refreshStatus() {
+      document.getElementById("sCount").textContent = getRecords().length;
+      const last = lastBackupAt();
+      document.getElementById("sLast").textContent = last ? new Date(last).toLocaleString() : "Never";
+      document.getElementById("undoBox").classList.toggle("hidden", !localStorage.getItem(BEFORE_KEY));
+      if (navigator.storage && navigator.storage.persisted) {
+        navigator.storage.persisted().then(p => {
+          document.getElementById("sPersist").textContent = p ? "Yes" : "Not guaranteed";
+        });
+      } else {
+        document.getElementById("sPersist").textContent = "Not supported";
+      }
+    }
+
+    // ----- Downloads -----
+    document.getElementById("dlJson").addEventListener("click", () => {
+      downloadFile("household-backup-" + todayStamp() + ".json", buildBackupJson(), "application/json");
+      markBackupDone();
+      refreshStatus();
+      showMsg("Backup downloaded. Keep the file somewhere safe.", "ok");
+    });
+    document.getElementById("dlHouseholds").addEventListener("click", () =>
+      downloadFile("households-" + todayStamp() + ".csv", householdsCsv(), "text/csv;charset=utf-8"));
+    document.getElementById("dlResidents").addEventListener("click", () =>
+      downloadFile("residents-" + todayStamp() + ".csv", residentsCsv(), "text/csv;charset=utf-8"));
+
+    // ----- Restore -----
+    function parseBackup(text) {
+      let data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error("This file could not be read as a backup."); }
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : null);
+      if (!list) throw new Error("This file does not contain any survey records.");
+      const valid = list.filter(r => r && typeof r === "object" && typeof r.surveyId === "string" && r.surveyId && Array.isArray(r.members));
+      if (!valid.length) throw new Error("No usable survey records were found in this file.");
+      return { records: valid.map(migrateRecord), skipped: list.length - valid.length };
+    }
+
+    function mergeRecords(current, incoming) {
+      const map = new Map(current.map(r => [r.surveyId, r]));
+      const time = r => new Date(r.updatedAt || r.submittedAt || 0).getTime();
+      let added = 0, updated = 0, kept = 0;
+      incoming.forEach(r => {
+        const existing = map.get(r.surveyId);
+        if (!existing) { map.set(r.surveyId, r); added++; }
+        else if (time(r) > time(existing)) { map.set(r.surveyId, r); updated++; }
+        else kept++;
+      });
+      return { records: Array.from(map.values()), added, updated, kept };
+    }
+
+    document.getElementById("restoreFile").addEventListener("change", async function () {
+      pending = null;
+      document.getElementById("preview").classList.add("hidden");
+      document.getElementById("restoreOptions").classList.add("hidden");
+      const file = this.files[0];
+      if (!file) return;
+
+      try {
+        const parsed = parseBackup(await file.text());
+        pending = parsed;
+        const current = getRecords();
+        const result = mergeRecords(current, parsed.records);
+        const sameHousehold = parsed.records.filter(r => current.some(c => c.surveyId !== r.surveyId &&
+          String(c.householdNumber).trim().toLowerCase() === String(r.householdNumber).trim().toLowerCase())).length;
+
+        const box = document.getElementById("preview");
+        box.innerHTML = `File contains <strong>${parsed.records.length}</strong> record${parsed.records.length === 1 ? "" : "s"}` +
+          (parsed.skipped ? ` (${parsed.skipped} unusable entr${parsed.skipped === 1 ? "y" : "ies"} ignored)` : "") +
+          `.<br>Merge would add <strong>${result.added}</strong>, update <strong>${result.updated}</strong>, and keep <strong>${result.kept}</strong> unchanged.` +
+          (sameHousehold ? `<br><strong>Note:</strong> ${sameHousehold} record${sameHousehold === 1 ? " uses" : "s use"} a household number that already exists under a different ID. Review these after restoring.` : "");
+        box.classList.remove("hidden");
+        document.getElementById("restoreOptions").classList.remove("hidden");
+        document.getElementById("msg").className = "notice hidden";
+      } catch (err) {
+        showMsg(err.message, "warn");
+      }
+    });
+
+    document.getElementById("applyRestore").addEventListener("click", () => {
+      if (!pending) return;
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      const current = getRecords();
+
+      if (mode === "replace" && !confirm("This will replace ALL records on this device with the file. Continue?")) return;
+
+      try {
+        localStorage.setItem(BEFORE_KEY, JSON.stringify(current));
+        const next = mode === "replace" ? pending.records : mergeRecords(current, pending.records).records;
+        saveRecords(next);
+        showMsg(`Restore complete. ${next.length} household${next.length === 1 ? "" : "s"} are now saved on this device.`, "ok");
+      } catch (e) {
+        showMsg("The restore failed and nothing was changed. The browser may be out of storage space.", "warn");
+        return;
+      }
+
+      pending = null;
+      document.getElementById("restoreFile").value = "";
+      document.getElementById("preview").classList.add("hidden");
+      document.getElementById("restoreOptions").classList.add("hidden");
+      refreshStatus();
+    });
+
+    document.getElementById("undoRestore").addEventListener("click", () => {
+      try {
+        const before = JSON.parse(localStorage.getItem(BEFORE_KEY));
+        if (!Array.isArray(before)) return;
+        saveRecords(before);
+        localStorage.removeItem(BEFORE_KEY);
+        showMsg("The last restore was undone.", "ok");
+        refreshStatus();
+      } catch (e) {
+        showMsg("Could not undo the last restore.", "warn");
+      }
+    });
+
+    refreshStatus();
+  </script>
+</body>
+</html>

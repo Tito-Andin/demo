@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search Records</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-search admin" data-title="Search Records" data-subtitle="Find, print, edit, or delete a survey record">
+
+  <section class="search-page">
+    <div class="search-container">
+
+      <div class="notice hidden" id="notice"></div>
+
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search ID, name, household #, or purok" autocomplete="off">
+        <button type="button" id="searchBtn" title="Search">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>
+        </button>
+      </div>
+      <p class="result-count" id="resultCount"></p>
+
+      <div id="results"></div>
+    </div>
+  </section>
+
+  <div class="modal-backdrop hidden" id="deleteModal">
+    <div class="modal">
+      <h3>Delete this record?</h3>
+      <p id="deleteText"></p>
+      <p class="modal-warn">This cannot be undone. Download a backup first if you are unsure.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="cancelDelete">Cancel</button>
+        <button type="button" class="btn-danger" id="confirmDelete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let pendingDeleteId = null;
+
+    function listOrNone(arr) { return Array.isArray(arr) && arr.length ? arr.map(escapeHtml).join(", ") : "None selected"; }
+
+    function showNotice(message, type) {
+      const box = document.getElementById("notice");
+      box.textContent = message;
+      box.className = "notice " + (type || "ok");
+      clearTimeout(showNotice.timer);
+      showNotice.timer = setTimeout(() => box.classList.add("hidden"), 5000);
+    }
+
+    function buildCard(rec) {
+      const id = escapeHtml(rec.surveyId);
+      const ev = evaluateHousehold(rec);
+      const date = new Date(rec.submittedAt).toLocaleString();
+      const edited = rec.updatedAt ? `<br>Last edited: ${escapeHtml(new Date(rec.updatedAt).toLocaleString())}` : "";
+      const where = [rec.purok, rec.address].filter(Boolean).map(escapeHtml).join(", ") || "N/A";
+
+      const membersHtml = (rec.members || []).map(m =>
+        `<li>${escapeHtml(m.fullName)} (${escapeHtml(m.relationship)}), Age ${escapeHtml(m.age)}` +
+        (m.occupation ? `, ${escapeHtml(m.occupation)}` : "") +
+        (m.monthlyIncome ? `, Income: ${escapeHtml(m.monthlyIncome)}` : "") + `</li>`).join("");
+
+      return `
+        <div class="result-card">
+          <div class="result-row"><strong>ID:</strong> <span class="result-id">${id}</span></div>
+          <div class="result-row"><strong>Name:</strong> ${escapeHtml(mainName(rec))}</div>
+          <div class="result-row"><strong>Status:</strong> ${statusBadge(ev.status)} ${ev.rated ? `<small>${ev.score} / 100</small>` : ""}</div>
+
+          <div class="result-info">
+            Household #: ${escapeHtml(rec.householdNumber || "N/A")}<br>
+            Purok / Address: ${where}<br>
+            Family Members: ${(rec.members || []).length}<br>
+            Submitted: ${escapeHtml(date)}${edited}
+          </div>
+
+          <div class="card-actions">
+            <button type="button" class="toggle-btn" data-act="toggle" data-id="${id}">View Full Details</button>
+            <a class="act-btn edit" href="record.html?id=${encodeURIComponent(rec.surveyId)}">Print</a>
+            <a class="act-btn edit" href="survey.html?edit=${encodeURIComponent(rec.surveyId)}">Edit</a>
+            <button type="button" class="act-btn delete" data-act="delete" data-id="${id}">Delete</button>
+          </div>
+
+          <div class="details hidden" id="details-${id}">
+            <h4>Status Review</h4>
+            ${ev.items.length ? ev.items.map(i => `<div>${statusBadge(i.status)} ${escapeHtml(i.label)}: ${escapeHtml(i.answer)}</div>`).join("") : "<div>No scored answers.</div>"}
+
+            <h4>Household</h4>
+            <div>Household #: ${escapeHtml(rec.householdNumber)}</div>
+
+            <h4>Family Members</h4>
+            <ul>${membersHtml}</ul>
+
+            <h4>Family Health History</h4>
+            <div>Hospitalized in past year: ${escapeHtml(rec.hospitalized)}${rec.hospitalizedReason ? " (" + escapeHtml(rec.hospitalizedReason) + ")" : ""}</div>
+            <div>Died in past year: ${escapeHtml(rec.died)}${rec.deathReason ? " (" + escapeHtml(rec.deathReason) + ")" : ""}</div>
+
+            <h4>Housing and Sanitation</h4>
+            <div>House Ownership: ${escapeHtml(rec.houseOwnership)}</div>
+            <div>Drainage: ${escapeHtml(rec.drainage)}</div>
+            <div>Fence: ${escapeHtml(rec.fence)}</div>
+            <div>Dwelling Unit: ${escapeHtml(rec.dwellingUnit)}</div>
+            <div>MERALCO Supply: ${escapeHtml(rec.meralco)}</div>
+            <div>Telephone: ${escapeHtml(rec.telephone)}</div>
+
+            <h4>Water, Toilet &amp; Food</h4>
+            <div>Water Supply: ${listOrNone(rec.waterSupply)}${rec.waterSupplyOther ? " (Other: " + escapeHtml(rec.waterSupplyOther) + ")" : ""}</div>
+            <div>Toilet Type: ${listOrNone(rec.toiletType)}</div>
+            <div>Food Product: ${listOrNone(rec.foodProduct)}</div>
+
+            <h4>Maternal &amp; Infant</h4>
+            <div>Pregnant: ${escapeHtml(rec.pregnant)}${rec.pregnantMember ? " (" + escapeHtml(rec.pregnantMember) + ")" : ""}</div>
+            <div>Immunization: ${escapeHtml(rec.immunization || "N/A")}</div>
+            <div>LMP: ${escapeHtml(rec.lmp || "N/A")} | EDD: ${escapeHtml(rec.edd || "N/A")}</div>
+            <div>Feeding Method: ${listOrNone(rec.feedingMethod)}</div>
+          </div>
+        </div>`;
+    }
+
+    function runSearch() {
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const all = getRecords();
+      const resultsEl = document.getElementById("results");
+      const countEl = document.getElementById("resultCount");
+
+      if (all.length === 0) {
+        countEl.textContent = "";
+        resultsEl.innerHTML = `<div class="empty-box">No surveys have been saved on this device yet.<br><a href="survey.html">Register a household</a> to generate an ID.</div>`;
+        return;
+      }
+
+      const matches = all.filter(rec => {
+        if (!query) return true;
+        const fields = [rec.surveyId, rec.householdNumber, rec.purok, rec.address].map(v => String(v || "").toLowerCase());
+        return fields.some(f => f.includes(query)) ||
+          (rec.members || []).some(m => String(m.fullName).toLowerCase().includes(query));
+      }).reverse();
+
+      countEl.textContent = query
+        ? `${matches.length} result${matches.length === 1 ? "" : "s"} found`
+        : `Showing all ${matches.length} survey${matches.length === 1 ? "" : "s"}`;
+
+      resultsEl.innerHTML = matches.length
+        ? matches.map(buildCard).join("")
+        : `<div class="empty-box">No survey found for "<strong>${escapeHtml(query)}</strong>".<br>Please check your search and try again.</div>`;
+    }
+
+    document.getElementById("results").addEventListener("click", function (e) {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const id = btn.dataset.id;
+
+      if (btn.dataset.act === "toggle") {
+        const hidden = document.getElementById("details-" + id).classList.toggle("hidden");
+        btn.textContent = hidden ? "View Full Details" : "Hide Details";
+      }
+
+      if (btn.dataset.act === "delete") {
+        const rec = getRecords().find(r => r.surveyId === id);
+        if (!rec) return;
+        pendingDeleteId = id;
+        document.getElementById("deleteText").textContent =
+          `${rec.surveyId} (${mainName(rec)}, Household #${rec.householdNumber || "N/A"}) will be permanently removed.`;
+        document.getElementById("deleteModal").classList.remove("hidden");
+      }
+    });
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById("deleteModal").classList.add("hidden");
+    }
+
+    document.getElementById("cancelDelete").addEventListener("click", closeDeleteModal);
+    document.getElementById("deleteModal").addEventListener("click", function (e) { if (e.target === this) closeDeleteModal(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDeleteModal(); });
+
+    document.getElementById("confirmDelete").addEventListener("click", function () {
+      if (!pendingDeleteId) return;
+      const deletedId = pendingDeleteId;
+      try {
+        saveRecords(getRecords().filter(r => r.surveyId !== deletedId));
+      } catch (e) {
+        closeDeleteModal();
+        showNotice("The record could not be deleted. Please try again.", "warn");
+        return;
+      }
+      if (localStorage.getItem("lastSurveyId") === deletedId) localStorage.removeItem("lastSurveyId");
+      closeDeleteModal();
+      runSearch();
+      showNotice(`Record ${deletedId} was deleted.`, "warn");
+    });
+
+    document.getElementById("searchInput").addEventListener("input", runSearch);
+    document.getElementById("searchInput").addEventListener("keydown", function (e) { if (e.key === "Enter") runSearch(); });
+    document.getElementById("searchBtn").addEventListener("click", runSearch);
+
+    (function () {
+      const updated = new URLSearchParams(window.location.search).get("updated");
+      if (updated) {
+        showNotice(`Record ${updated} was updated successfully.`, "ok");
+        history.replaceState(null, "", "search.html");
+      }
+    })();
+
+    runSearch();
+  </script>
+</body>
+</html>

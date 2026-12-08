@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register Household</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>requireLogin();</script>
+</head>
+<body class="page-survey admin" data-title="Register Household" data-subtitle="Fill in every section, then press Finish">
+
+  <section class="survey-section">
+    <div class="survey-container">
+
+      <form id="surveyForm" onsubmit="return false;" novalidate>
+
+        <!-- Step 1 -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">1</span><h2>HOUSEHOLD INFORMATION</h2></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="householdNumber">Household Number (automatic)</label>
+              <input type="text" id="householdNumber" name="householdNumber" readonly style="background:#f1ebe6;font-weight:700">
+              <small class="field-msg hidden" id="householdDupMsg"></small>
+            </div>
+            <div class="form-group">
+              <label for="purok">Purok / Zone</label>
+              <input type="text" id="purok" name="purok" list="purokList" placeholder="Eg. Purok 3" required>
+              <datalist id="purokList"></datalist>
+            </div>
+            <div class="form-group" style="grid-column:1/-1">
+              <label for="address">Street / House No. (optional)</label>
+              <input type="text" id="address" name="address" placeholder="Eg. 12 Mabini Street">
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">2</span><h2>Family Information</h2></div>
+
+          <div id="familyMembersContainer">
+            <div class="family-member-block" data-member="1">
+              <div class="member-header">
+                <div class="member-title-wrap">
+                  <span class="user-icon-circle"><svg viewBox="0 0 24 24" fill="#8C644B" width="16" height="16"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></span>
+                  <h3>Family Member 1</h3>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="form-group"><label>Relationship</label><input type="text" name="relationship[]" placeholder="Enter your relationship" required></div>
+                <div class="form-group"><label>Full Name</label><input type="text" name="fullName[]" placeholder="Enter Full Name" required></div>
+                <div class="form-group"><label>Date of Birth</label><input type="text" name="dob[]" placeholder="mm/dd/yyyy" onfocus="(this.type='date')" onblur="if(!this.value)this.type='text'" onchange="calculateAge(this)" required></div>
+                <div class="form-group"><label>Age</label><input type="number" name="age[]" class="age-input" placeholder="Enter Age" min="0" max="120" required></div>
+                <div class="form-group"><label>Occupation</label><input type="text" name="occupation[]" placeholder="Enter Occupation"></div>
+                <div class="form-group"><label>Monthly Income</label><input type="number" name="income[]" placeholder="Enter Monthly Income" min="0" step="any"></div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="add-member-btn" onclick="addMember()">+ Add Family Member</button>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">3</span><h2>FAMILY HEALTH HISTORY</h2></div>
+
+          <div class="health-question-block">
+            <p class="question-label">Have any family member been hospitalized in the past year?</p>
+            <div class="inline-radio-group">
+              <label class="custom-radio"><input type="radio" name="hospitalized" value="Yes" onchange="toggleReason('hospitalizedReason', true)" required><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="hospitalized" value="No" onchange="toggleReason('hospitalizedReason', false)"><span class="radio-circle"></span> No</label>
+            </div>
+            <div class="inline-input-row">
+              <label for="hospitalizedReason">Reason for hospitalization</label>
+              <input type="text" id="hospitalizedReason" name="hospitalizedReason" placeholder="Enter Reason">
+            </div>
+          </div>
+
+          <div class="health-question-block">
+            <p class="question-label">Have any family member died in the past year?</p>
+            <div class="inline-radio-group">
+              <label class="custom-radio"><input type="radio" name="died" value="Yes" onchange="toggleReason('deathReason', true)" required><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="died" value="No" onchange="toggleReason('deathReason', false)"><span class="radio-circle"></span> No</label>
+            </div>
+            <div class="inline-input-row">
+              <label for="deathReason">Reason for death</label>
+              <input type="text" id="deathReason" name="deathReason" placeholder="Enter Reason">
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4 -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">4</span><h2>HOUSING AND SANITATION</h2></div>
+          <div class="sanitation-table">
+            <div class="sanitation-row">
+              <span class="row-label">House Ownership:</span>
+              <label class="custom-radio"><input type="radio" name="houseOwnership" value="Owned" required><span class="radio-circle"></span> Owned</label>
+              <label class="custom-radio"><input type="radio" name="houseOwnership" value="Rented"><span class="radio-circle"></span> Rented</label>
+              <label class="custom-radio"><input type="radio" name="houseOwnership" value="Mortgaged"><span class="radio-circle"></span> Mortgaged</label>
+            </div>
+            <div class="sanitation-row">
+              <span class="row-label">Drainage:</span>
+              <label class="custom-radio"><input type="radio" name="drainage" value="Open" required><span class="radio-circle"></span> Open</label>
+              <label class="custom-radio"><input type="radio" name="drainage" value="Blind / Closed"><span class="radio-circle"></span> Blind / Closed</label>
+              <span></span>
+            </div>
+            <div class="sanitation-row">
+              <span class="row-label">Fence:</span>
+              <label class="custom-radio"><input type="radio" name="fence" value="Adequate" required><span class="radio-circle"></span> Adequate</label>
+              <label class="custom-radio"><input type="radio" name="fence" value="Inadequate"><span class="radio-circle"></span> Inadequate</label>
+              <label class="custom-radio"><input type="radio" name="fence" value="None"><span class="radio-circle"></span> None</label>
+            </div>
+            <div class="sanitation-row">
+              <span class="row-label">Type of Dwelling Unit:</span>
+              <label class="custom-radio"><input type="radio" name="dwellingUnit" value="Concrete" required><span class="radio-circle"></span> Concrete</label>
+              <label class="custom-radio"><input type="radio" name="dwellingUnit" value="Semi-concrete"><span class="radio-circle"></span> Semi-concrete</label>
+              <label class="custom-radio"><input type="radio" name="dwellingUnit" value="Other"><span class="radio-circle"></span> Other</label>
+            </div>
+            <div class="sanitation-row">
+              <span class="row-label">Electrical Supply from MERALCO:</span>
+              <label class="custom-radio"><input type="radio" name="meralco" value="Yes" required><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="meralco" value="No"><span class="radio-circle"></span> No</label>
+              <span></span>
+            </div>
+            <div class="sanitation-row">
+              <span class="row-label">House with Telephone Installation:</span>
+              <label class="custom-radio"><input type="radio" name="telephone" value="Yes" required><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="telephone" value="No"><span class="radio-circle"></span> No</label>
+              <span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 5 (required) -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">5</span><h2>Water Supply</h2></div>
+          <p class="card-hint">Required. Select all that apply.</p>
+          <div class="checkbox-grid-2col">
+            <label class="custom-checkbox"><input type="checkbox" name="waterSupply" value="Pipe Water System (NAWASA)"><span class="checkbox-box"></span> Pipe Water System (NAWASA)</label>
+            <label class="custom-checkbox"><input type="checkbox" name="waterSupply" value="Spring"><span class="checkbox-box"></span> Spring</label>
+            <label class="custom-checkbox"><input type="checkbox" name="waterSupply" value="Dug Well"><span class="checkbox-box"></span> Dug Well</label>
+            <label class="custom-checkbox"><input type="checkbox" name="waterSupply" value="Deep Well"><span class="checkbox-box"></span> Deep Well</label>
+            <label class="custom-checkbox"><input type="checkbox" name="waterSupply" value="Other source"><span class="checkbox-box"></span> Other source</label>
+          </div>
+          <div class="form-group hidden" id="waterOtherWrap" style="margin-top:14px">
+            <label for="waterOther">Please specify the other water source</label>
+            <input type="text" id="waterOther" name="waterOther" placeholder="Enter other water source" disabled>
+          </div>
+          <p class="field-error hidden" id="err-waterSupply">Please select at least one water source.</p>
+        </div>
+
+        <!-- Step 6 (required) -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">6</span><h2>Type of Toilet</h2></div>
+          <p class="card-hint">Required. Select all that apply.</p>
+          <div class="checkbox-grid-2col">
+            <label class="custom-checkbox"><input type="checkbox" name="toiletType" value="Water-sealed Toilet (Di buhos)"><span class="checkbox-box"></span> Water-sealed Toilet (Di buhos)</label>
+            <label class="custom-checkbox"><input type="checkbox" name="toiletType" value="Flush"><span class="checkbox-box"></span> Flush</label>
+            <label class="custom-checkbox"><input type="checkbox" name="toiletType" value="Open Pit (Hukay)"><span class="checkbox-box"></span> Open Pit (Hukay)</label>
+            <label class="custom-checkbox"><input type="checkbox" name="toiletType" value="No Toilet"><span class="checkbox-box"></span> No Toilet</label>
+          </div>
+          <p class="field-error hidden" id="err-toiletType">Please select at least one toilet type.</p>
+        </div>
+
+        <!-- Step 7 (required) -->
+        <div class="form-card">
+          <div class="card-title"><span class="step-badge">7</span><h2>Food Product</h2></div>
+          <p class="card-hint">Required. Select all that apply, or choose "None of the above".</p>
+          <div class="checkbox-grid-2col">
+            <label class="custom-checkbox"><input type="checkbox" name="foodProduct" value="Backyard Home Garden"><span class="checkbox-box"></span> Backyard Home Garden</label>
+            <label class="custom-checkbox"><input type="checkbox" name="foodProduct" value="Poultry"><span class="checkbox-box"></span> Poultry</label>
+            <label class="custom-checkbox"><input type="checkbox" name="foodProduct" value="Livestock"><span class="checkbox-box"></span> Livestock</label>
+            <label class="custom-checkbox"><input type="checkbox" name="foodProduct" value="Swine"><span class="checkbox-box"></span> Swine</label>
+            <label class="custom-checkbox"><input type="checkbox" name="foodProduct" value="None of the above"><span class="checkbox-box"></span> None of the above</label>
+          </div>
+          <p class="field-error hidden" id="err-foodProduct">Please select at least one option.</p>
+        </div>
+
+        <!-- Step 8 -->
+        <div class="form-card pregnancy-card">
+          <div class="card-title inline-header-radio">
+            <span class="step-badge">8</span>
+            <h2>Pregnant?</h2>
+            <div class="inline-radio-group">
+              <label class="custom-radio"><input type="radio" name="pregnant" value="Yes" onchange="togglePregnancyFields(true)" required><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="pregnant" value="No" onchange="togglePregnancyFields(false)"><span class="radio-circle"></span> No</label>
+            </div>
+          </div>
+
+          <div class="pregnancy-input-row">
+            <label for="pregnantMember">Pregnant member</label>
+            <select id="pregnantMember" name="pregnantMember" class="select-input">
+              <option value="">Select family member</option>
+            </select>
+          </div>
+
+          <div class="pregnancy-row">
+            <span class="preg-label">Immunization</span>
+            <div class="inline-radio-group">
+              <label class="custom-radio"><input type="radio" name="immunization" value="Yes"><span class="radio-circle"></span> Yes</label>
+              <label class="custom-radio"><input type="radio" name="immunization" value="No"><span class="radio-circle"></span> No</label>
+            </div>
+          </div>
+
+          <div class="pregnancy-input-row">
+            <label for="lmp">LMP</label>
+            <input type="text" id="lmp" name="lmp" placeholder="mm/dd/yyyy" onfocus="(this.type='date')" onblur="if(!this.value)this.type='text'" onchange="calculateEDD(this)">
+          </div>
+
+          <div class="pregnancy-input-row">
+            <label for="edd">EDD</label>
+            <input type="text" id="edd" name="edd" placeholder="mm/dd/yyyy" onfocus="(this.type='date')" onblur="if(!this.value)this.type='text'">
+          </div>
+
+          <div class="feeding-block">
+            <p class="preg-label">Feeding Method</p>
+            <div class="feeding-checkboxes">
+              <label class="custom-checkbox"><input type="checkbox" name="feedingMethod" value="Breastfed"><span class="checkbox-box"></span> Breastfed</label>
+              <label class="custom-checkbox"><input type="checkbox" name="feedingMethod" value="Artificial"><span class="checkbox-box"></span> Artificial</label>
+              <label class="custom-checkbox"><input type="checkbox" name="feedingMethod" value="Mixed"><span class="checkbox-box"></span> Mixed</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-buttons finish-nav">
+          <button type="button" class="finish-btn" onclick="finishSurvey()">FINISH</button>
+        </div>
+
+      </form>
+    </div>
+  </section>
+
+  <script src="script.js"></script>
+</body>
+</html>

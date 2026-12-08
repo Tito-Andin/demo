@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administrator Login</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js"></script>
+  <script>redirectIfLoggedIn();</script>
+</head>
+<body class="page-login">
+
+  <div class="login-shell">
+
+    <!-- Left: form -->
+    <div class="login-left">
+      <h1>Administrator</h1>
+      <p class="login-sub">Sign in to access your barangay portal.</p>
+
+      <form id="loginForm" autocomplete="on">
+        <input type="text" id="username" class="login-input" placeholder="Username" autocomplete="username" required>
+
+        <div class="pass-wrap">
+          <input type="password" id="password" class="login-input" placeholder="Password" autocomplete="current-password" required>
+          <button type="button" id="togglePass" class="pass-toggle">Show</button>
+        </div>
+
+        <p class="login-error hidden" id="loginError"></p>
+
+        <button type="submit" class="login-btn">Login</button>
+      </form>
+
+      <p class="login-foot">&copy; <span id="yr"></span> Barangay Information System</p>
+    </div>
+
+    <!-- Right: welcome panel -->
+    <div class="login-right">
+      <h2>WELCOME</h2>
+      <p class="login-system">Household Health Information System</p>
+      <hr>
+      <p class="login-tag">Serving the Community Through Digital Innovation</p>
+    </div>
+
+  </div>
+
+  <script>
+    document.getElementById("yr").textContent = new Date().getFullYear();
+
+    const userEl = document.getElementById("username");
+    const passEl = document.getElementById("password");
+    const errEl  = document.getElementById("loginError");
+
+    // Show / hide password
+    document.getElementById("togglePass").addEventListener("click", function () {
+      const show = passEl.type === "password";
+      passEl.type = show ? "text" : "password";
+      this.textContent = show ? "Hide" : "Show";
+    });
+
+    // Sign in
+    document.getElementById("loginForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      if (login(userEl.value.trim(), passEl.value)) {
+        window.location.href = "index.html";
+      } else {
+        errEl.textContent = "Incorrect username or password. Please try again.";
+        errEl.classList.remove("hidden");
+        passEl.value = "";
+        passEl.focus();
+      }
+    });
+
+    [userEl, passEl].forEach(el =>
+      el.addEventListener("input", () => errEl.classList.add("hidden"))
+    );
+  </script>
+</body>
+</html>
